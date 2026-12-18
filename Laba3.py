@@ -1,322 +1,247 @@
-import hashlib
-from abc import ABC, abstractmethod
+ADMIN_PASSWORD = "050110"
 
-format_price = lambda value: f"{value:.2f}грн"
-hash_password = lambda text: hashlib.sha256(text.encode()).hexdigest()
-line_sum = lambda line: line[0].price * line[1]
+products = [
+    {"id": 1, "name": "Шоколад", "price": 45.50, "stock": 20},
+    {"id": 2, "name": "Кава", "price": 189.99, "stock": 8},
+    {"id": 3, "name": "Навушники", "price": 799.00, "stock": 5},
+    {"id": 4, "name": "Powerbank", "price": 650.00, "stock": 3},
+    {"id": 5, "name": "Футболка", "price": 299.90, "stock": 12},
+    {"id": 6, "name": "Кепка", "price": 150.00, "stock": 2}
+]
 
-ADMIN_PASSWORD_HASH = hash_password("050110")
-LOW_STOCK_LIMIT = 5
+cart = []
 
-
-class Product(ABC):
-    def __init__(self, product_id, name, price, stock):
-        self._id = product_id
-        self._name = name
-        self._price = price
-        self._stock = stock
-
-    @property
-    def id(self):
-        return self._id
-
-    @property
-    def name(self):
-        return self._name
-
-    @property
-    def price(self):
-        return self._price
-
-    @property
-    def stock(self):
-        return self._stock
-
-    def has_stock(self, qty):
-        return self._stock >= qty
-
-    def reduce_stock(self, qty):
-        if not self.has_stock(qty):
-            raise ValueError(f"Недостатньо товару «{self._name}» на складі")
-        self._stock -= qty
-
-    def increase_stock(self, qty):
-        self._stock += qty
-
-    @abstractmethod
-    def details(self):
-        ...
-
-    def __str__(self):
-        return f"[{self._id}] {self._name:<22} {format_price(self._price):>12}  | {self.details()}"
+format_price = lambda price: f"{price:.2f}грн"
+calculate_sum = lambda product, quantity: product["price"] * quantity
 
 
-class Food(Product):
-    def __init__(self, product_id, name, price, stock, shelf_life_days):
-        super().__init__(product_id, name, price, stock)
-        self._shelf_life_days = shelf_life_days
-
-    def details(self):
-        return f"термін придатності: {self._shelf_life_days} дн."
-
-
-class Electronics(Product):
-    def __init__(self, product_id, name, price, stock, warranty_months):
-        super().__init__(product_id, name, price, stock)
-        self._warranty_months = warranty_months
-
-    def details(self):
-        return f"гарантія: {self._warranty_months} міс."
+def read_number(message):
+    try:
+        return int(input(message))
+    except ValueError:
+        print("Потрібно ввести ціле число!")
+        return 0
 
 
-class Clothing(Product):
-    def __init__(self, product_id, name, price, stock, size):
-        super().__init__(product_id, name, price, stock)
-        self._size = size
-
-    def details(self):
-        return f"розмір: {self._size}"
+def find_product(product_id):
+    for product in products:
+        if product["id"] == product_id:
+            return product
+    return None
 
 
-class Catalog:
-    def __init__(self, products):
-        self._products = {p.id: p for p in products}
+def show_catalog():
+    print("\n=== КАТАЛОГ ТОВАРІВ ===")
 
-    def all(self):
-        return sorted(self._products.values(), key=lambda p: p.id)
-
-    def available(self):
-        return list(filter(lambda p: p.stock > 0, self.all()))
-
-    def low_stock(self):
-        return list(filter(lambda p: p.stock <= LOW_STOCK_LIMIT, self.all()))
-
-    def get(self, product_id):
-        return self._products.get(product_id)
+    for product in products:
+        if product["stock"] > 0:
+            print(
+                f'{product["id"]}. {product["name"]} | '
+                f'{format_price(product["price"])} | '
+                f'Залишок: {product["stock"]} шт.'
+            )
 
 
-class Cart:
-    def __init__(self):
-        self._items = {}
+def add_to_cart():
+    show_catalog()
 
-    def quantity_of(self, product):
-        return self._items[product.id][1] if product.id in self._items else 0
+    product_id = read_number("\nВведіть ID товару: ")
+    product = find_product(product_id)
 
-    def add(self, product, qty):
-        if qty <= 0:
-            raise ValueError("Кількість має бути більшою за 0")
-        if not product.has_stock(self.quantity_of(product) + qty):
-            raise ValueError(f"На складі лише {product.stock} шт. товару «{product.name}»")
-        self._items[product.id] = (product, self.quantity_of(product) + qty)
+    if product is None:
+        print("Товар не знайдено!")
+        return
 
-    def remove(self, product_id, qty=None):
-        if product_id not in self._items:
-            raise ValueError("Такого товару немає в кошику")
-        product, current = self._items[product_id]
-        if qty is None or qty >= current:
-            del self._items[product_id]
-        elif qty > 0:
-            self._items[product_id] = (product, current - qty)
+    quantity = read_number("Введіть кількість: ")
+
+    if quantity <= 0:
+        print("Кількість повинна бути більшою за 0!")
+        return
+
+    cart_quantity = 0
+
+    for item in cart:
+        if item["id"] == product_id:
+            cart_quantity = item["quantity"]
+
+    if cart_quantity + quantity > product["stock"]:
+        print("Недостатньо товару на складі!")
+        return
+
+    found = False
+
+    for item in cart:
+        if item["id"] == product_id:
+            item["quantity"] += quantity
+            found = True
+            break
+
+    if not found:
+        cart.append({
+            "id": product["id"],
+            "name": product["name"],
+            "price": product["price"],
+            "quantity": quantity
+        })
+
+    print("Товар додано в кошик!")
+
+
+def show_cart():
+    print("\n=== КОШИК ===")
+
+    if len(cart) == 0:
+        print("Кошик порожній!")
+        return
+
+    total = 0
+
+    for item in cart:
+        price = calculate_sum(item, item["quantity"])
+        total += price
+
+        print(
+            f'{item["name"]} | '
+            f'{item["quantity"]} шт. | '
+            f'{format_price(price)}'
+        )
+
+    print(f"Разом: {format_price(total)}")
+
+
+def remove_from_cart():
+    show_cart()
+
+    if len(cart) == 0:
+        return
+
+    product_id = read_number("\nВведіть ID товару: ")
+
+    for item in cart:
+        if item["id"] == product_id:
+            cart.remove(item)
+            print("Товар видалено з кошика!")
+            return
+
+    print("Такого товару немає в кошику!")
+
+
+def checkout():
+    if len(cart) == 0:
+        print("Кошик порожній!")
+        return
+
+    show_cart()
+
+    answer = input("\nПідтвердити покупку? (так/ні): ")
+
+    if answer.lower() != "так":
+        print("Покупку скасовано!")
+        return
+
+    for item in cart:
+        product = find_product(item["id"])
+
+        if product is None or product["stock"] < item["quantity"]:
+            print("Недостатньо товару на складі!")
+            return
+
+    total = 0
+
+    for item in cart:
+        product = find_product(item["id"])
+        product["stock"] -= item["quantity"]
+        total += calculate_sum(item, item["quantity"])
+
+    print("\nПокупку успішно здійснено!")
+    print(f"До сплати: {format_price(total)}")
+
+    cart.clear()
+
+
+def customer_menu():
+    while True:
+        print("\n=== МЕНЮ ПОКУПЦЯ ===")
+        print("1. Переглянути каталог")
+        print("2. Додати товар у кошик")
+        print("3. Переглянути кошик")
+        print("4. Видалити товар із кошика")
+        print("5. Купити товари")
+        print("0. Вийти")
+
+        choice = input("Ваш вибір: ")
+
+        if choice == "1":
+            show_catalog()
+        elif choice == "2":
+            add_to_cart()
+        elif choice == "3":
+            show_cart()
+        elif choice == "4":
+            remove_from_cart()
+        elif choice == "5":
+            checkout()
+        elif choice == "0":
+            break
         else:
-            raise ValueError("Кількість має бути більшою за 0")
-
-    def lines(self):
-        return sorted(self._items.values(), key=lambda line: line[0].id)
-
-    def is_empty(self):
-        return not self._items
-
-    def total(self):
-        return sum(map(line_sum, self.lines()))
-
-    def clear(self):
-        self._items.clear()
+            print("Невірний пункт меню!")
 
 
-class User(ABC):
-    def __init__(self, name):
-        self._name = name
+def show_stock():
+    print("\n=== ЗАЛИШКИ НА СКЛАДІ ===")
 
-    @property
-    def name(self):
-        return self._name
-
-    @abstractmethod
-    def menu(self, shop):
-        ...
+    for product in products:
+        print(
+            f'{product["name"]} | '
+            f'{product["stock"]} шт.'
+        )
 
 
-class Customer(User):
-    def __init__(self, name):
-        super().__init__(name)
-        self._cart = Cart()
+def admin_menu():
+    while True:
+        print("\n=== МЕНЮ АДМІНІСТРАТОРА ===")
+        print("1. Переглянути залишки")
+        print("0. Вийти")
 
-    @property
-    def cart(self):
-        return self._cart
+        choice = input("Ваш вибір: ")
 
-    def menu(self, shop):
-        return {
-            "1": ("Переглянути каталог", lambda: shop.show_catalog()),
-            "2": ("Додати товар у кошик", lambda: shop.add_to_cart(self)),
-            "3": ("Переглянути кошик", lambda: shop.show_cart(self)),
-            "4": ("Видалити товар з кошика", lambda: shop.remove_from_cart(self)),
-            "5": ("Купити товари з кошика", lambda: shop.checkout(self)),
-        }
+        if choice == "1":
+            show_stock()
+        elif choice == "0":
+            break
+        else:
+            print("Невірний пункт меню!")
 
 
-class Admin(User):
-    def menu(self, shop):
-        return {
-            "1": ("Переглянути залишки", lambda: shop.show_stock()),
-            "2": ("Поповнити залишки", lambda: shop.restock()),
-            "3": ("Товари, що закінчуються", lambda: shop.show_low_stock()),
-        }
+def admin_login():
+    password = input("Введіть пароль адміністратора: ")
+
+    if password == ADMIN_PASSWORD:
+        print("Вхід успішний!")
+        admin_menu()
+    else:
+        print("Неправильний пароль!")
 
 
-class Shop:
-    def __init__(self, catalog):
-        self._catalog = catalog
+def main():
+    while True:
+        print("\n=== МІНІ-МАГАЗИН ===")
+        print("1. Увійти як покупець")
+        print("2. Увійти як адміністратор")
+        print("0. Вихід")
 
-    @staticmethod
-    def _read_int(prompt):
-        try:
-            return int(input(prompt).strip())
-        except ValueError:
-            raise ValueError("Потрібно ввести ціле число")
+        choice = input("Ваш вибір: ")
 
-    def _read_product(self):
-        product = self._catalog.get(self._read_int("ID товару: "))
-        if product is None:
-            raise ValueError("Товару з таким ID не існує")
-        return product
-
-    def show_catalog(self):
-        print("\n=== КАТАЛОГ ТОВАРІВ ===")
-        items = self._catalog.available()
-        if not items:
-            print("Каталог порожній")
-        for p in items:
-            print(p)
-
-    def add_to_cart(self, customer):
-        self.show_catalog()
-        product = self._read_product()
-        customer.cart.add(product, self._read_int("Кількість: "))
-        print(f"✔ «{product.name}» додано в кошик")
-
-    def show_cart(self, customer):
-        print("\n=== КОШИК ===")
-        if customer.cart.is_empty():
-            print("Кошик порожній")
-            return
-        for product, qty in customer.cart.lines():
-            print(f"[{product.id}] {product.name:<22} {qty} x {format_price(product.price)}"
-                  f" = {format_price(line_sum((product, qty)))}")
-        print(f"РАЗОМ: {format_price(customer.cart.total())}")
-
-    def remove_from_cart(self, customer):
-        self.show_cart(customer)
-        if customer.cart.is_empty():
-            return
-        product_id = self._read_int("ID товару для видалення: ")
-        qty_text = input("Скільки видалити (Enter — повністю): ").strip()
-        customer.cart.remove(product_id, int(qty_text) if qty_text else None)
-        print("✔ Кошик оновлено")
-
-    def checkout(self, customer):
-        if customer.cart.is_empty():
-            print("Кошик порожній — нічого купувати")
-            return
-        self.show_cart(customer)
-        if input("Підтвердити покупку? (т/н): ").strip().lower() not in ("т", "y", "так"):
-            print("Покупку скасовано")
-            return
-        lines = customer.cart.lines()
-        if not all(map(lambda line: line[0].has_stock(line[1]), lines)):
-            raise ValueError("Деяких товарів вже недостатньо на складі")
-        for product, qty in lines:
-            product.reduce_stock(qty)
-        print(f"✔ Дякуємо за покупку, {customer.name}! Сплачено: {format_price(customer.cart.total())}")
-        customer.cart.clear()
-
-    def show_stock(self):
-        print("\n=== ЗАЛИШКИ НА СКЛАДІ ===")
-        for p in self._catalog.all():
-            print(f"[{p.id}] {p.name:<22} {p.stock:>4} шт.   {format_price(p.price):>12}")
-        total_value = sum(map(lambda p: p.price * p.stock, self._catalog.all()))
-        print(f"Загальна вартість залишків: {format_price(total_value)}")
-
-    def show_low_stock(self):
-        print(f"\n=== ЗАЛИШОК ≤ {LOW_STOCK_LIMIT} шт. ===")
-        items = self._catalog.low_stock()
-        if not items:
-            print("Усього достатньо")
-        for p in items:
-            print(f"[{p.id}] {p.name:<22} {p.stock} шт.")
-
-    def restock(self):
-        self.show_stock()
-        product = self._read_product()
-        qty = self._read_int("Скільки додати: ")
-        if qty <= 0:
-            raise ValueError("Кількість має бути більшою за 0")
-        product.increase_stock(qty)
-        print(f"✔ Тепер «{product.name}»: {product.stock} шт.")
-
-    def _run_menu(self, user):
-        while True:
-            actions = user.menu(self)
-            print(f"\n--- Меню ({user.name}) ---")
-            for key, (title, _) in actions.items():
-                print(f"{key}. {title}")
-            print("0. Вийти")
-            choice = input("Ваш вибір: ").strip()
-            if choice == "0":
-                return
-            if choice not in actions:
-                print("Невірний пункт меню")
-                continue
-            try:
-                actions[choice][1]()
-            except ValueError as error:
-                print(f"✖ Помилка: {error}")
-
-    def _admin_login(self):
-        for attempt in range(3, 0, -1):
-            if hash_password(input("Пароль адміністратора: ")) == ADMIN_PASSWORD_HASH:
-                return True
-            print(f"✖ Невірний пароль. Залишилось спроб: {attempt - 1}")
-        return False
-
-    def run(self):
-        print("Ласкаво просимо до міні-магазину!")
-        entries = {
-            "1": ("Увійти як покупець", lambda: self._run_menu(Customer(input("Ваше ім'я: ").strip() or "Гість"))),
-            "2": ("Увійти як адміністратор", lambda: self._run_menu(Admin("Адміністратор")) if self._admin_login() else None),
-        }
-        while True:
-            print("\n=== ГОЛОВНЕ МЕНЮ ===")
-            for key, (title, _) in entries.items():
-                print(f"{key}. {title}")
-            print("0. Вихід")
-            choice = input("Ваш вибір: ").strip()
-            if choice == "0":
-                print("До побачення!")
-                return
-            entries.get(choice, ("", lambda: print("Невірний пункт меню")))[1]()
-
-
-def create_catalog():
-    return Catalog([
-        Food(1, "Шоколад чорний", 45.50, 20, 180),
-        Food(2, "Кава в зернах 250г", 189.99, 8, 365),
-        Electronics(3, "Навушники", 799.00, 5, 12),
-        Electronics(4, "Powerbank 10000", 650.00, 3, 24),
-        Clothing(5, "Футболка біла", 299.90, 12, "M"),
-        Clothing(6, "Кепка", 150.00, 2, "універсальний"),
-    ])
+        if choice == "1":
+            customer_menu()
+        elif choice == "2":
+            admin_login()
+        elif choice == "0":
+            print("До побачення!")
+            break
+        else:
+            print("Невірний пункт меню!")
 
 
 if __name__ == "__main__":
-    Shop(create_catalog()).run()
+    main()
